@@ -6,6 +6,8 @@ import Image from "next/image";
 interface GalleryImage {
   url: string;
   is_primary: boolean;
+  alt?: string | null;
+  position?: number;
 }
 
 interface ProductGalleryProps {
@@ -14,20 +16,19 @@ interface ProductGalleryProps {
 }
 
 export function ProductGallery({ images, name }: ProductGalleryProps) {
-  const [selectedUrl, setSelectedUrl] = useState<string | null>(
-    images.find((i) => i.is_primary)?.url ?? images[0]?.url ?? null
-  );
+  const [activeIdx, setActiveIdx] = useState(0);
 
   const hasMultiple = images.length > 1;
+  const activeImage = images[activeIdx];
 
   return (
-    <div>
+    <div role="region" aria-label={`Galeria de imagens de ${name}`}>
       {/* Imagem principal */}
       <div className="relative aspect-square overflow-hidden rounded-lg bg-brand-black">
-        {selectedUrl ? (
+        {activeImage ? (
           <Image
-            src={selectedUrl}
-            alt={name}
+            src={activeImage.url}
+            alt={activeImage.alt ?? `${name}${images.length > 1 ? `, imagem ${activeIdx + 1} de ${images.length}` : ""}`}
             fill
             unoptimized
             sizes="(max-width: 1024px) 100vw, 50vw"
@@ -35,7 +36,11 @@ export function ProductGallery({ images, name }: ProductGalleryProps) {
             priority
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
+          <div
+            className="flex h-full w-full items-center justify-center"
+            role="img"
+            aria-label={`Sem imagem para ${name}`}
+          >
             <svg
               className="h-24 w-24 text-brand-gray-light"
               fill="none"
@@ -61,17 +66,19 @@ export function ProductGallery({ images, name }: ProductGalleryProps) {
             <button
               key={i}
               type="button"
-              onClick={() => setSelectedUrl(img.url)}
-              aria-label={`Ver foto ${i + 1} de ${name}`}
+              onClick={() => setActiveIdx(i)}
+              aria-label={`Ver imagem ${i + 1}`}
+              aria-pressed={activeIdx === i}
               className={`relative h-20 w-20 overflow-hidden rounded-md border-2 bg-brand-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow ${
-                selectedUrl === img.url
+                activeIdx === i
                   ? "border-brand-yellow"
                   : "border-brand-gray-mid hover:border-gray-500"
               }`}
             >
               <Image
                 src={img.url}
-                alt={`${name} foto ${i + 1}`}
+                alt=""
+                aria-hidden={true}
                 fill
                 unoptimized
                 sizes="80px"

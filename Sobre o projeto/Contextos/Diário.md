@@ -8,8 +8,8 @@
 
 ## 1. Estado atual do projeto
 
-- **Estágio:** Admin completo + Páginas públicas completas + Carrinho + Checkout + Formas de pagamento configuráveis + Menu mobile funcional + Header redesenhado + Upload de imagens via Cloudinary + Drawer de categorias + Sistema de promoções + PromoBanner homepage + Busca pública + Cabeçalhos de segurança HTTP + **CSP dinâmica no middleware** + Filtros is_active + PWA instalável (iOS + Android) + Fuso UTC-4 (Rorainópolis) + **Mapa configurável (Google Maps desbloqueado)** + **Feedback LGPD** + **Preço faixa para serviços** + **Analytics LGPD (cliques + pesquisas)** + **SearchBar com dropdown ao vivo** + **Banner consentimento LGPD** + **Auditoria de segurança completa**.
-- **Última atividade:** 2026-11-16 — Paridade com o ERP Program: CNPJ + telefone fixo nas configurações e sincronização de formas de pagamento.
+- **Estágio:** Admin completo + Páginas públicas completas + Carrinho + Checkout + Formas de pagamento configuráveis + Menu mobile funcional + Header redesenhado + Upload de imagens via Cloudinary + Drawer de categorias + Sistema de promoções + PromoBanner homepage + Busca pública + Cabeçalhos de segurança HTTP + **CSP dinâmica no middleware** + Filtros is_active + PWA instalável (iOS + Android) + Fuso UTC-4 (Rorainópolis) + **Mapa configurável (Google Maps desbloqueado)** + **Feedback LGPD** + **Preço faixa para serviços** + **Analytics LGPD (cliques + pesquisas)** + **SearchBar com dropdown ao vivo** + **Banner consentimento LGPD** + **Auditoria de segurança completa** + **Galeria interativa com até 3 imagens (acessível)**.
+- **Última atividade:** 2026-12-02 — Galeria de produto: até 3 imagens, acessibilidade completa, sort por position.
 - **Situação geral:** Deploy funcional na Vercel. Branch `main`. Rate limiting, magic bytes, CSP dinâmica (frame-src via store_settings), sanitização da busca, auth checks em todas as Server Actions. Migrations 011 e 012 aplicadas no Supabase.
 - **Próxima etapa:** Configurar URL do Google Maps em `/admin/configuracoes` → campo Localização.
 
@@ -17,13 +17,25 @@
 
 ## 2. Última atualização
 
-- **Data:** 2026-11-16
-- **Atividade:** Remoção do campo "Código Interno" (`internal_code`) do admin de produtos, acompanhando o ERP Program que também o removeu.
-- **Situação:** Estável. tsc + build OK. Coluna `products.internal_code` mantida no banco (órfã/nullable), apenas removida da UI/lógica do site.
+- **Data:** 2026-12-02
+- **Atividade:** Galeria interativa de produto com suporte a até 3 imagens, acessibilidade completa e ordenação por `position`.
+- **Situação:** Estável. tsc OK, next build OK (22 rotas).
 
 ---
 
 ## 3. Implementações concluídas
+
+### 2026-12-02 — Galeria interativa de produto (até 3 imagens, acessível)
+
+- **Objetivo:** Exibir até 3 imagens por produto na página pública com galeria interativa, acessibilidade completa e ordenação correta por `position`.
+- **Contexto:** A galeria (`ProductGallery`) já existia desde o commit `876526b`, mas a query não buscava `alt` e `position`, não havia limite de 3 imagens, e a acessibilidade precisava de ajustes.
+- **Implementação:**
+  1. **`src/app/produto/[slug]/page.tsx`** — query atualizada para buscar `alt, position` em `product_images`; interface `ProductDetail.product_images` atualizada; sort combina `is_primary` (primeiro) + `position` (desempate); `slice(0, 3)` limita a 3 imagens.
+  2. **`src/components/ui/ProductGallery.tsx`** — interface `GalleryImage` ganhou `alt?` e `position?`; estado migrado de URL para índice (`activeIdx`); `role="region"` + `aria-label` no wrapper; imagem principal usa `alt` do banco; placeholder usa `role="img"` + `aria-label`; thumbnails têm `aria-label="Ver imagem N"` e `aria-pressed`; `<Image>` das thumbnails tem `alt=""` + `aria-hidden`.
+- **Verificações:** `tsc --noEmit` OK, `next build` OK (22 rotas).
+- **Arquivos modificados:** `src/app/produto/[slug]/page.tsx`, `src/components/ui/ProductGallery.tsx`.
+
+---
 
 ### 2026-11-16 — Remoção do Código Interno dos produtos
 

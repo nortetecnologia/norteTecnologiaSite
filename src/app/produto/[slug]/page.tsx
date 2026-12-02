@@ -24,7 +24,7 @@ interface ProductDetail {
   price_max: number | null;
   stock: number;
   category: { name: string; slug: string } | null;
-  product_images: { url: string; is_primary: boolean }[];
+  product_images: { url: string; is_primary: boolean; alt: string | null; position: number }[];
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -59,7 +59,7 @@ export default async function ProductPage({ params }: PageProps) {
     const { data } = await supabase
       .from("products")
       .select(
-        "id, name, slug, description, price, price_max, stock, category:categories(name, slug), product_images(url, is_primary)"
+        "id, name, slug, description, price, price_max, stock, category:categories(name, slug), product_images(url, is_primary, alt, position)"
       )
       .eq("slug", slug)
       .eq("is_active", true)
@@ -73,9 +73,12 @@ export default async function ProductPage({ params }: PageProps) {
 
   if (!product) notFound();
 
-  const sortedImages = [...(product.product_images ?? [])].sort((a, b) =>
-    a.is_primary === b.is_primary ? 0 : a.is_primary ? -1 : 1
-  );
+  const sortedImages = [...(product.product_images ?? [])]
+    .sort((a, b) => {
+      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+      return a.position - b.position;
+    })
+    .slice(0, 3);
   const primaryImage = sortedImages[0]?.url ?? null;
 
 
