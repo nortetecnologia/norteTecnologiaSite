@@ -9,7 +9,7 @@
 ## 1. Estado atual do projeto
 
 - **Estágio:** Admin completo + Páginas públicas completas + Carrinho + Checkout + Formas de pagamento configuráveis + Menu mobile funcional + Header redesenhado + Upload de imagens via Cloudinary + Drawer de categorias + Sistema de promoções + PromoBanner homepage + Busca pública + Cabeçalhos de segurança HTTP + **CSP dinâmica no middleware** + Filtros is_active + PWA instalável (iOS + Android) + Fuso UTC-4 (Rorainópolis) + **Mapa configurável (Google Maps desbloqueado)** + **Feedback LGPD** + **Preço faixa para serviços** + **Analytics LGPD (cliques + pesquisas)** + **SearchBar com dropdown ao vivo** + **Banner consentimento LGPD** + **Auditoria de segurança completa** + **Galeria interativa com até 3 imagens (acessível)**.
-- **Última atividade:** 2026-12-02 — Galeria de produto: até 3 imagens, acessibilidade completa, sort por position.
+- **Última atividade:** 2026-12-02 — Admin de produtos: seleção de até 3 imagens por produto com reordenação e remoção individual.
 - **Situação geral:** Deploy funcional na Vercel. Branch `main`. Rate limiting, magic bytes, CSP dinâmica (frame-src via store_settings), sanitização da busca, auth checks em todas as Server Actions. Migrations 011 e 012 aplicadas no Supabase.
 - **Próxima etapa:** Configurar URL do Google Maps em `/admin/configuracoes` → campo Localização.
 
@@ -18,12 +18,25 @@
 ## 2. Última atualização
 
 - **Data:** 2026-12-02
-- **Atividade:** Galeria interativa de produto com suporte a até 3 imagens, acessibilidade completa e ordenação por `position`.
+- **Atividade:** Admin de produtos: galeria de até 3 imagens com upload individual, reordenação e remoção por slot. Página pública: galeria interativa acessível com até 3 imagens.
 - **Situação:** Estável. tsc OK, next build OK (22 rotas).
 
 ---
 
 ## 3. Implementações concluídas
+
+### 2026-12-02 — Admin de produtos: galeria de até 3 imagens por produto
+
+- **Objetivo:** Permitir o cadastro de até 3 imagens por produto no admin, com upload individual por Cloudinary ou URL, reordenação via setas (↑/↓) e remoção por slot.
+- **Implementação:**
+  1. **`src/app/admin/produtos/page.tsx`** — select agora inclui `position` em `product_images`; mapeamento calcula `sortedImgs` (is_primary + position, slice 3) e passa `images[]` ao client além de `primary_image_url`.
+  2. **`src/app/admin/produtos/ProdutosClient.tsx`** — `ProductData` ganhou campo `images[]`; estados de imagem única (`imageUrl`, `uploadState`, `uploadError`, `previewMode`) substituídos por `images: ImageSlot[]`; novos helpers `handleSlotFileChange`, `moveSlotUp`, `moveSlotDown`, `removeSlot`; seção de imagem redesenhada como lista de slots com miniatura, controles de ordem/remoção, upload e campo URL por slot; botão "Adicionar imagem" aparece quando há menos de 3 slots; campos ocultos `image_url_0/1/2` passam as URLs à Server Action.
+  3. **`src/app/admin/produtos/actions.ts`** — `createProduct`: lê `image_url_0/1/2`, insere todas em `product_images` com `is_primary=i===0` e `position=i`; `updateProduct`: diff entre URLs antigas e novas, deleta do Cloudinary as removidas, substitui todos os registros de `product_images`; `deleteProduct`: bug corrigido — buscava `image_url` na tabela `products` (inexistente), agora busca em `product_images` e deleta cada URL do Cloudinary.
+- **Decisão:** Manter UI de slots (1–3) em vez de drag-and-drop para evitar dependência de biblioteca e manter UX simples.
+- **Verificações:** `tsc --noEmit` OK, `next build` OK (22 rotas).
+- **Arquivos modificados:** `src/app/admin/produtos/page.tsx`, `src/app/admin/produtos/ProdutosClient.tsx`, `src/app/admin/produtos/actions.ts`.
+
+---
 
 ### 2026-12-02 — Galeria interativa de produto (até 3 imagens, acessível)
 

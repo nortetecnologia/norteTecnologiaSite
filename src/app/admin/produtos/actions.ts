@@ -57,7 +57,6 @@ export async function createProduct(
     const sku = (formData.get("sku") as string)?.trim() || null;
     const categoryId = (formData.get("category_id") as string) || null;
     const subcategoryId = (formData.get("subcategory_id") as string) || null;
-    const imageUrl = (formData.get("image_url") as string)?.trim() || null;
     const rawType = (formData.get("product_type") as string) || "product";
     const productType = rawType === "service" ? "service" : "product";
     const barcode = productType === "product" ? ((formData.get("barcode") as string)?.trim() || null) : null;
@@ -107,14 +106,20 @@ export async function createProduct(
       return { error: logAdminError("createProduct", insertError) };
     }
 
-    if (imageUrl && product?.id) {
-      await supabase.from("product_images").insert({
-        product_id: product.id,
-        url: imageUrl,
-        alt: name,
-        is_primary: true,
-        position: 0,
-      });
+    const newImageUrls = (["0", "1", "2"] as const)
+      .map(n => (formData.get(`image_url_${n}`) as string)?.trim() || null)
+      .filter((u): u is string => !!u);
+
+    if (newImageUrls.length > 0 && product?.id) {
+      await supabase.from("product_images").insert(
+        newImageUrls.map((url, i) => ({
+          product_id: product.id,
+          url,
+          alt: name,
+          is_primary: i === 0,
+          position: i,
+        }))
+      );
     }
 
     revalidate();
@@ -149,7 +154,6 @@ export async function updateProduct(
     const sku = (formData.get("sku") as string)?.trim() || null;
     const categoryId = (formData.get("category_id") as string) || null;
     const subcategoryId = (formData.get("subcategory_id") as string) || null;
-    const imageUrl = (formData.get("image_url") as string)?.trim() || null;
     const isActive = formData.get("is_active") === "true";
     const rawType = (formData.get("product_type") as string) || "product";
     const productType = rawType === "service" ? "service" : "product";
@@ -186,35 +190,37 @@ export async function updateProduct(
       return { error: logAdminError("updateProduct", updateError) };
     }
 
-    // Atualizar imagem principal
-    if (imageUrl) {
-      const { data: existing } = await supabase
-        .from("product_images")
-        .select("id")
-        .eq("product_id", id)
-        .eq("is_primary", true)
-        .maybeSingle();
+    // Sincronizar imagens (até 3)
+    const newImageUrls = (["0", "1", "2"] as const)
+      .map(n => (formData.get(`image_url_${n}`) as string)?.trim() || null)
+      .filter((u): u is string => !!u);
 
-      if (existing) {
-        await supabase
-          .from("product_images")
-          .update({ url: imageUrl, alt: name })
-          .eq("id", existing.id);
-      } else {
-        await supabase.from("product_images").insert({
-          product_id: id,
-          url: imageUrl,
-          alt: name,
-          is_primary: true,
-          position: 0,
-        });
+    const { data: existingImages } = await supabase
+      .from("product_images")
+      .select("url")
+      .eq("product_id", id);
+
+    const existingUrlSet = new Set((existingImages ?? []).map((i: { url: string }) => i.url));
+    const newUrlSet = new Set(newImageUrls);
+
+    for (const url of existingUrlSet) {
+      if (!newUrlSet.has(url)) {
+        await deleteCloudinaryImage(url).catch(() => {});
       }
-    } else {
-      await supabase
-        .from("product_images")
-        .delete()
-        .eq("product_id", id)
-        .eq("is_primary", true);
+    }
+
+    await supabase.from("product_images").delete().eq("product_id", id);
+
+    if (newImageUrls.length > 0) {
+      await supabase.from("product_images").insert(
+        newImageUrls.map((url, i) => ({
+          product_id: id,
+          url,
+          alt: name,
+          is_primary: i === 0,
+          position: i,
+        }))
+      );
     }
 
     revalidate();
@@ -245,11 +251,10 @@ export async function deleteProduct(
       };
     }
 
-    const { data: product } = await supabase
-      .from("products")
-      .select("image_url")
-      .eq("id", id)
-      .single();
+    const { data: productImages } = await supabase
+      .from("product_images")
+      .select("url")
+      .eq("product_id", id);
 
     const { error } = await supabase
       .from("products")
@@ -258,7 +263,9 @@ export async function deleteProduct(
 
     if (error) return { error: logAdminError("deleteProduct", error) };
 
-    if (product?.image_url) await deleteCloudinaryImage(product.image_url);
+    for (const img of (productImages ?? []) as { url: string }[]) {
+      await deleteCloudinaryImage(img.url).catch(() => {});
+    }
 
     revalidate();
     return { success: true };

@@ -28,6 +28,7 @@ export interface ProductData {
   is_active: boolean;
   product_type: "product" | "service";
   primary_image_url: string | null;
+  images: { url: string; position: number; is_primary: boolean }[];
   category_name: string | null;
   subcategory_name: string | null;
 }
@@ -87,10 +88,10 @@ export function ProdutosClient({ products, categories }: Props) {
   const [isActive, setIsActive] = useState(true);
   const [formProductType, setFormProductType] = useState<"product" | "service">("product");
   const [formBarcode, setFormBarcode] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [uploadState, setUploadState] = useState<"idle" | "uploading" | "error">("idle");
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [previewMode, setPreviewMode] = useState<"product" | "card">("product");
+
+  interface ImageSlot { url: string; uploadState: "idle" | "uploading" | "error"; uploadError: string | null; }
+  const emptySlot = (): ImageSlot => ({ url: "", uploadState: "idle", uploadError: null });
+  const [images, setImages] = useState<ImageSlot[]>([emptySlot()]);
 
   const subcategoryOptions =
     categories.find((c) => c.id === formCategoryId)?.subcategories ?? [];
@@ -102,10 +103,7 @@ export function ProdutosClient({ products, categories }: Props) {
     setFormProductType("product");
     setFormBarcode("");
     setFormError(null);
-    setImageUrl("");
-    setUploadState("idle");
-    setUploadError(null);
-    setPreviewMode("product");
+    setImages([emptySlot()]);
     setModal({ kind: "create" });
   }
 
@@ -116,10 +114,10 @@ export function ProdutosClient({ products, categories }: Props) {
     setFormProductType(product.product_type ?? "product");
     setFormBarcode(product.barcode ?? "");
     setFormError(null);
-    setImageUrl(product.primary_image_url ?? "");
-    setUploadState("idle");
-    setUploadError(null);
-    setPreviewMode("product");
+    const editImgs = product.images.length > 0
+      ? product.images.map(img => ({ url: img.url, uploadState: "idle" as const, uploadError: null }))
+      : [{ url: product.primary_image_url ?? "", uploadState: "idle" as const, uploadError: null }];
+    setImages(editImgs.slice(0, 3));
     setModal({ kind: "edit", product });
   }
 
@@ -159,22 +157,30 @@ export function ProdutosClient({ products, categories }: Props) {
     }
   }
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleSlotFileChange(slotIdx: number, e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadState("uploading");
-    setUploadError(null);
+    setImages(prev => prev.map((s, i) => i === slotIdx ? { ...s, uploadState: "uploading", uploadError: null } : s));
     const fd = new FormData();
     fd.append("file", file);
     const result = await uploadToCloudinary(fd);
-    if (result.error) {
-      setUploadState("error");
-      setUploadError(result.error);
-    } else {
-      setUploadState("idle");
-      setImageUrl(result.url!);
-    }
+    setImages(prev => prev.map((s, i) => i === slotIdx ? {
+      ...s,
+      url: result.url ?? s.url,
+      uploadState: result.error ? "error" : "idle",
+      uploadError: result.error ?? null,
+    } : s));
     e.target.value = "";
+  }
+
+  function moveSlotUp(i: number) {
+    setImages(prev => { const n = [...prev]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; });
+  }
+  function moveSlotDown(i: number) {
+    setImages(prev => { const n = [...prev]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n; });
+  }
+  function removeSlot(i: number) {
+    setImages(prev => prev.length > 1 ? prev.filter((_, idx) => idx !== i) : [emptySlot()]);
   }
 
   function handleToggleActive(product: ProductData) {
@@ -635,127 +641,98 @@ export function ProdutosClient({ products, categories }: Props) {
                 />
               </div>
 
-              {/* Imagem */}
+              {/* Imagens (até 3) */}
               <div>
-                <span className={labelCls}>Imagem Principal</span>
-                <input type="hidden" name="image_url" value={imageUrl} />
-
-                {/* Preview duplo: página do produto + card na vitrine */}
-                <div className="mb-3">
-                  <div className="mb-2 flex items-center gap-1">
+                <div className="flex items-center justify-between mb-2">
+                  <span className={labelCls}>
+                    Imagens <span className="text-[#4b5563] font-normal">(até 3)</span>
+                  </span>
+                  {images.length < 3 && (
                     <button
                       type="button"
-                      onClick={() => setPreviewMode("product")}
-                      className={`px-2.5 py-1 text-[11px] rounded-md border transition-colors ${previewMode === "product" ? "border-[#ffd600] text-[#ffd600] bg-[#ffd600]/10" : "border-[#2a2a2a] text-[#4b5563] hover:border-[#3a3a3a]"}`}
+                      onClick={() => setImages(prev => [...prev, emptySlot()])}
+                      className="flex items-center gap-1 text-xs text-[#ffd600] hover:text-[#e6c000] transition-colors"
                     >
-                      Página do produto
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                      </svg>
+                      Adicionar imagem
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMode("card")}
-                      className={`px-2.5 py-1 text-[11px] rounded-md border transition-colors ${previewMode === "card" ? "border-[#ffd600] text-[#ffd600] bg-[#ffd600]/10" : "border-[#2a2a2a] text-[#4b5563] hover:border-[#3a3a3a]"}`}
-                    >
-                      Card na vitrine
-                    </button>
-                  </div>
-
-                  {previewMode === "product" ? (
-                    <div className="relative aspect-square w-full max-w-[200px] overflow-hidden rounded-lg bg-[#0a0a0a] border border-[#2a2a2a]">
-                      {imageUrl ? (
-                        <>
-                          <Image src={imageUrl} alt="Preview" fill className="object-contain" unoptimized />
-                          <button
-                            type="button"
-                            onClick={() => { setImageUrl(""); setUploadError(null); }}
-                            className="absolute right-2 top-2 rounded-md border border-[#3a3a3a] bg-[#1a1a1a]/90 px-2 py-1 text-[11px] text-[#9ca3af] backdrop-blur-sm transition-colors hover:border-red-800/40 hover:text-red-400"
-                          >
-                            Remover
-                          </button>
-                        </>
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <svg className="h-12 w-12 text-[#2a2a2a]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    /* Card preview — object-cover igual ao ProductCard na vitrine */
-                    <div className="w-full max-w-[160px] rounded-lg border border-[#2a2a2a] bg-[#111] overflow-hidden">
-                      <div className="relative aspect-square bg-[#0a0a0a] overflow-hidden">
-                        {imageUrl ? (
-                          <>
-                            <Image src={imageUrl} alt="Preview card" fill className="object-cover" unoptimized />
-                            <button
-                              type="button"
-                              onClick={() => { setImageUrl(""); setUploadError(null); }}
-                              className="absolute right-1 top-1 rounded border border-[#3a3a3a] bg-[#1a1a1a]/90 px-1.5 py-0.5 text-[10px] text-[#9ca3af] backdrop-blur-sm transition-colors hover:border-red-800/40 hover:text-red-400"
-                            >
-                              ×
-                            </button>
-                          </>
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <svg className="h-10 w-10 text-[#2a2a2a]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                            </svg>
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-2">
-                        <div className="mb-1.5 h-3 w-3/4 rounded bg-[#2a2a2a]" aria-hidden="true" />
-                        <div className="h-3 w-1/2 rounded bg-[#2a2a2a]" aria-hidden="true" />
-                        <div className="mt-1.5 h-3 w-1/3 rounded bg-[#ffd600]/20" aria-hidden="true" />
-                      </div>
-                    </div>
                   )}
                 </div>
 
-                {/* Upload de arquivo do PC */}
-                <label
-                  className={`flex items-center gap-2 cursor-pointer w-full bg-[#0a0a0a] border border-dashed border-[#3a3a3a] rounded-lg px-3 py-2.5 text-sm transition-colors hover:border-[#ffd600]/50 ${uploadState === "uploading" ? "opacity-60 pointer-events-none" : ""}`}
-                >
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="sr-only"
-                    disabled={uploadState === "uploading"}
-                  />
-                  {uploadState === "uploading" ? (
-                    <>
-                      <svg className="animate-spin flex-shrink-0 text-[#ffd600]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9" strokeOpacity="0.25" />
-                        <path d="M12 3a9 9 0 019 9" />
-                      </svg>
-                      <span className="text-[#9ca3af]">Enviando para o Cloudinary…</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-[#9ca3af]" aria-hidden="true">
-                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                      <span className="text-[#9ca3af]">{imageUrl ? "Substituir arquivo" : "Enviar imagem do PC"}</span>
-                      <span className="ml-auto text-[11px] text-[#4b5563]">JPEG · PNG · WebP · máx. 10 MB</span>
-                    </>
-                  )}
-                </label>
+                {/* Campos ocultos para a Server Action */}
+                <input type="hidden" name="image_url_0" value={images[0]?.url ?? ""} />
+                <input type="hidden" name="image_url_1" value={images[1]?.url ?? ""} />
+                <input type="hidden" name="image_url_2" value={images[2]?.url ?? ""} />
 
-                {uploadError && (
-                  <p className="mt-1 text-xs text-red-400">{uploadError}</p>
-                )}
+                <div className="space-y-2">
+                  {images.map((slot, i) => (
+                    <div key={i} className="rounded-lg border border-[#2a2a2a] bg-[#0a0a0a] p-3">
+                      <div className="flex gap-3">
+                        {/* Miniatura */}
+                        <div className="relative flex-shrink-0 w-16 h-16 rounded-md overflow-hidden bg-[#1a1a1a] border border-[#2a2a2a]">
+                          {slot.url ? (
+                            <Image src={slot.url} alt={`Imagem ${i + 1}`} fill className="object-cover" unoptimized />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <svg className="w-6 h-6 text-[#2a2a2a]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                              </svg>
+                            </div>
+                          )}
+                        </div>
 
-                {/* URL manual — Cloudinary ou outra plataforma */}
-                <input
-                  type="url"
-                  placeholder="Ou cole a URL da imagem (Cloudinary, etc.)..."
-                  value={imageUrl}
-                  onChange={(e) => { setImageUrl(e.target.value); setUploadError(null); }}
-                  className={`${inputCls} mt-2`}
-                />
+                        {/* Controles */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-xs font-medium text-[#9ca3af]">
+                              Imagem {i + 1}
+                              {i === 0 && <span className="ml-1.5 text-[10px] text-[#ffd600]">Principal</span>}
+                            </span>
+                            <div className="flex items-center gap-0.5">
+                              <button type="button" onClick={() => moveSlotUp(i)} disabled={i === 0} aria-label="Mover para cima" className="p-1 text-[#4b5563] hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+                              </button>
+                              <button type="button" onClick={() => moveSlotDown(i)} disabled={i === images.length - 1} aria-label="Mover para baixo" className="p-1 text-[#4b5563] hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                              </button>
+                              <button type="button" onClick={() => removeSlot(i)} aria-label={`Remover imagem ${i + 1}`} className="p-1 text-[#4b5563] hover:text-red-400 transition-colors ml-1">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                              </button>
+                            </div>
+                          </div>
+
+                          <label className={`flex items-center gap-2 cursor-pointer w-full bg-[#111] border border-dashed border-[#3a3a3a] rounded-md px-2.5 py-1.5 text-xs transition-colors hover:border-[#ffd600]/50 mb-1.5 ${slot.uploadState === "uploading" ? "opacity-60 pointer-events-none" : ""}`}>
+                            <input type="file" accept="image/*" className="sr-only" disabled={slot.uploadState === "uploading"} onChange={(e) => handleSlotFileChange(i, e)} />
+                            {slot.uploadState === "uploading" ? (
+                              <>
+                                <svg className="animate-spin text-[#ffd600]" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><circle cx="12" cy="12" r="9" strokeOpacity="0.25"/><path d="M12 3a9 9 0 019 9"/></svg>
+                                <span className="text-[#9ca3af]">Enviando…</span>
+                              </>
+                            ) : (
+                              <>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#9ca3af]" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                <span className="text-[#9ca3af]">{slot.url ? "Substituir" : "Enviar imagem do PC"}</span>
+                                <span className="ml-auto text-[10px] text-[#4b5563]">máx. 10 MB</span>
+                              </>
+                            )}
+                          </label>
+
+                          {slot.uploadError && <p className="mb-1.5 text-xs text-red-400">{slot.uploadError}</p>}
+
+                          <input
+                            type="url"
+                            placeholder="Ou cole a URL da imagem…"
+                            value={slot.url}
+                            onChange={(e) => setImages(prev => prev.map((s, idx) => idx === i ? { ...s, url: e.target.value, uploadError: null } : s))}
+                            className="w-full bg-[#0a0a0a] border border-[#2a2a2a] rounded-md px-2.5 py-1.5 text-white text-xs placeholder-[#4b5563] focus:outline-none focus:border-[#ffd600] focus:ring-1 focus:ring-[#ffd600] transition-colors"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Status (apenas edição) */}
@@ -791,12 +768,12 @@ export function ProdutosClient({ products, categories }: Props) {
                 </button>
                 <button
                   type="submit"
-                  disabled={isPending || uploadState === "uploading"}
+                  disabled={isPending || images.some(s => s.uploadState === "uploading")}
                   className="bg-[#ffd600] text-[#0a0a0a] text-sm font-semibold px-5 py-2 rounded-lg hover:bg-[#e6c000] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isPending
                     ? "Salvando…"
-                    : uploadState === "uploading"
+                    : images.some(s => s.uploadState === "uploading")
                     ? "Aguarde o upload…"
                     : modal.kind === "create"
                     ? "Criar Produto"

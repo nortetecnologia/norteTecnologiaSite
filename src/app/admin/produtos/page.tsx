@@ -12,7 +12,7 @@ export default async function AdminProdutosPage() {
     const { data: productsRaw } = await supabase
       .from("products")
       .select(
-        "id, name, description, brand, sku, barcode, price, price_max, stock, category_id, subcategory_id, is_active, product_type, product_images(url, is_primary)"
+        "id, name, description, brand, sku, barcode, price, price_max, stock, category_id, subcategory_id, is_active, product_type, product_images(url, is_primary, position)"
       )
       .order("created_at", { ascending: false });
 
@@ -40,7 +40,7 @@ export default async function AdminProdutosPage() {
     }
 
     // Normalizar produtos
-    type ImageRow = { url: string; is_primary: boolean };
+    type ImageRow = { url: string; is_primary: boolean; position: number };
     type ProductRow = {
       id: string;
       name: string;
@@ -59,10 +59,10 @@ export default async function AdminProdutosPage() {
     };
 
     products = ((productsRaw ?? []) as ProductRow[]).map((p) => {
-      const primaryImg =
-        p.product_images?.find((img) => img.is_primary)?.url ??
-        p.product_images?.[0]?.url ??
-        null;
+      const sortedImgs = [...(p.product_images ?? [])].sort((a, b) => {
+        if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+        return a.position - b.position;
+      }).slice(0, 3);
 
       const catEntry = p.category_id ? catMap.get(p.category_id) : undefined;
       const subcategoryName =
@@ -84,7 +84,8 @@ export default async function AdminProdutosPage() {
         subcategory_id: p.subcategory_id,
         is_active: p.is_active,
         product_type: (p.product_type === "service" ? "service" : "product") as "product" | "service",
-        primary_image_url: primaryImg,
+        primary_image_url: sortedImgs[0]?.url ?? null,
+        images: sortedImgs.map(i => ({ url: i.url, position: i.position, is_primary: i.is_primary })),
         category_name: catEntry?.name ?? null,
         subcategory_name: subcategoryName,
       };
